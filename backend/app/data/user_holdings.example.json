@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "funds": [
+    {
+      "code": "008282",
+      "name": "Ê¾Àý»ù½ð",
+      "category": "chip",
+      "market_value": 736.96,
+      "daily_pnl": 32.47,
+      "holding_pnl": 256.96,
+      "holding_pnl_pct": 55.86,
+      "daily_source": "alipay",
+      "synced_at": "2026-06-26T16:00:00+08:00"
+    }
+  ]
+}

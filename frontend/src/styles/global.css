@@ -1,0 +1,60 @@
+:root {
+  --bg-primary: #121214;
+  --bg-card: #1a1a1f;
+  --bg-elevated: #222228;
+  --border: #2e2e36;
+  --text-primary: #e8e8ed;
+  --text-secondary: #9a9aa8;
+  --green: #10b981;
+  --green-dim: rgba(16, 185, 129, 0.15);
+  --red: #ef4444;
+  --red-dim: rgba(239, 68, 68, 0.15);
+  --gold: #f59e0b;
+  --gold-dim: rgba(245, 158, 11, 0.15);
+  --blue: #3b82f6;
+  --font-sans: 'Noto Sans SC', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', monospace;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: var(--font-sans);
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  min-height: 100vh;
+  line-height: 1.6;
+}
+
+#app {
+  min-height: 100vh;
+}
+
+button {
+  font-family: inherit;
+  cursor: pointer;
+}
+
+input {
+  font-family: var(--font-mono);
+}
+
+.card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 20px;
+}
+
+.status-pass { color: var(--green); }
+.status-warn { color: var(--gold); }
+.status-fail { color: var(--red); }
+
+.level-low { color: var(--green); }
+.level-medium { color: var(--gold); }
+.level-high { color: #fb923c; }
+.level-extreme { color: var(--red); }
