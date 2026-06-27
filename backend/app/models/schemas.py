@@ -30,6 +30,20 @@ class PortfolioHoldingsRequest(BaseModel):
     funds: list[PortfolioFund] = Field(default_factory=list)
 
 
+class MacroIntelRequest(BaseModel):
+    fund_code: str
+    lang: str = Field(default="zh", examples=["zh", "en"])
+    portfolio_funds: list[PortfolioFund] = Field(default_factory=list)
+    force_refresh: bool = False
+
+
+class MacroEmailRequest(BaseModel):
+    to_email: str
+    fund_code: str = Field(default="008282")
+    lang: str = Field(default="zh", examples=["zh", "en"])
+    portfolio_funds: list[PortfolioFund] = Field(default_factory=list)
+
+
 class HoldingsRefreshRequest(BaseModel):
     funds: list[PortfolioFund] = Field(default_factory=list)
     force: bool = False
@@ -76,8 +90,10 @@ class FundAnalysisResponse(BaseModel):
     stress_test: dict[str, Any]
     portfolio_overlap: Optional[dict[str, Any]] = None
     macro_banner: list[str]
+    macro_intel: dict[str, Any] = Field(default_factory=dict)
     raw_scores: dict[str, float]
     position_metrics: dict[str, Any] = Field(default_factory=dict)
+    data_quality: dict[str, Any] = Field(default_factory=dict)
     lang: str = "zh"
 
 

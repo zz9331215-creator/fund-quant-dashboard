@@ -10,6 +10,7 @@
           </div>
         </div>
         <div class="header-actions">
+          <BackendStatus @status-change="backendStatus = $event" />
           <div class="lang-switch">
             <button
               type="button"
@@ -37,7 +38,24 @@
               {{ loading ? t('app.analyzing') : t('app.analyze') }}
             </button>
           </form>
+          <div v-if="recentFunds.length" class="recent-funds">
+            <span class="recent-label">{{ t('app.recentFunds') }}</span>
+            <button
+              v-for="f in recentFunds"
+              :key="f.code"
+              type="button"
+              class="recent-chip"
+              :class="{ active: fundCode === f.code }"
+              :title="f.name"
+              @click="onRecentFund(f.code)"
+            >{{ f.code }}</button>
+          </div>
         </div>
+      </div>
+      <div v-if="backendStatus === 'offline'" class="offline-banner">
+        {{ t('app.backendOfflineHint') }}
+        <code>http://127.0.0.1:8000</code>
+        — {{ t('app.backendOfflineAction') }}
       </div>
       <div class="type-notice">{{ t('app.fundTypeNotice') }}</div>
       <div v-if="macroBanner.length" class="macro-banner">
@@ -46,187 +64,56 @@
       </div>
     </header>
 
-    <section class="card portfolio-panel">
-      <div class="portfolio-head">
-        <div>
-          <h3>{{ t('app.alipayTitle') }}</h3>
-          <p v-if="portfolioFunds.length" class="portfolio-meta">
-            {{ t('app.portfolioCount', { count: portfolioFunds.length }) }}
-            · {{ t('app.selectFundHint') }}
-            <span v-if="portfolioSummary.totalValue"> · {{ t('app.portfolioTotal', { value: formatMoney(portfolioSummary.totalValue) }) }}</span>
-          </p>
-        </div>
-        <div class="portfolio-actions">
-          <button type="button" class="load-btn primary" @click="openImportPanel">
-            {{ t('app.importAlipayBtn') }}
-          </button>
-          <button type="button" class="load-btn" @click="toggleEditForm">
-            {{ showEditForm ? t('app.hideEditor') : t('app.editHoldings') }}
-          </button>
-          <button type="button" class="load-btn secondary" @click="loadHoldings">
-            {{ t('app.loadAlipay') }}
-          </button>
-        </div>
-      </div>
-      <p v-if="portfolioFunds.length" class="portfolio-summary">
-        {{ t('app.portfolioDaily', { value: formatSignedMoney(portfolioSummary.dailyPnl) }) }}
-        · {{ t('app.portfolioHolding', { value: formatSignedMoney(portfolioSummary.holdingPnl) }) }}
-        <span v-if="refreshingDaily" class="sync-status"> · {{ t('app.refreshingDaily') }}</span>
-        <span v-else-if="holdingsStatus.text" class="sync-status"> · {{ holdingsStatus.text }}</span>
-      </p>
-      <div v-if="showEditForm" class="holdings-editor">
-        <p class="editor-hint">{{ t('app.editorHint') }}</p>
-        <div class="import-block">
-          <label class="import-label">{{ t('app.importAlipayTitle') }}</label>
-          <textarea
-            v-model="importText"
-            class="import-textarea"
-            :placeholder="t('app.importAlipayPlaceholder')"
-            rows="4"
-          />
-          <div class="import-actions">
-            <button type="button" class="load-btn primary" :disabled="refreshingDaily" @click="importAlipayData">
-              {{ t('app.importAlipayBtn') }}
-            </button>
-            <button type="button" class="load-btn secondary" :disabled="refreshingDaily" @click="autoRefreshDaily(false)">
-              {{ t('app.refreshDailyBtn') }}
-            </button>
-            <button type="button" class="load-btn secondary" :disabled="refreshingDaily" @click="autoRefreshDaily(true)">
-              {{ t('app.forceRefreshDailyBtn') }}
-            </button>
-          </div>
-          <p class="import-hint">{{ t('app.importAlipayHint') }}</p>
-        </div>
-        <div class="editor-scroll">
-          <table class="holdings-table">
-            <thead>
-              <tr>
-                <th>{{ t('app.colCode') }}</th>
-                <th>{{ t('app.colName') }}</th>
-                <th>{{ t('app.colCategory') }}</th>
-                <th>{{ t('app.colMarketValue') }}</th>
-                <th>{{ t('app.colDailyPnl') }}</th>
-                <th>{{ t('app.colHoldingPnl') }}</th>
-                <th>{{ t('app.colHoldingPct') }}</th>
-                <th></th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="(row, idx) in editRows" :key="idx">
-                <td><input v-model="row.code" maxlength="6" class="cell-input code-input" /></td>
-                <td><input v-model="row.name" class="cell-input name-input" /></td>
-                <td>
-                  <select v-model="row.category" class="cell-input">
-                    <option v-for="c in categoryOptions" :key="c.value" :value="c.value">{{ c.label }}</option>
-                  </select>
-                </td>
-                <td><input v-model.number="row.market_value" type="number" step="0.01" class="cell-input num-input" /></td>
-                <td><input v-model.number="row.daily_pnl" type="number" step="0.01" class="cell-input num-input" /></td>
-                <td><input v-model.number="row.holding_pnl" type="number" step="0.01" class="cell-input num-input" /></td>
-                <td><input v-model.number="row.holding_pnl_pct" type="number" step="0.01" class="cell-input num-input" /></td>
-                <td><button type="button" class="row-del" @click="removeEditRow(idx)">×</button></td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-        <div class="editor-actions">
-          <button type="button" class="load-btn" @click="addEditRow">{{ t('app.addFund') }}</button>
-          <button type="button" class="load-btn primary" @click="saveHoldings">{{ t('app.saveHoldings') }}</button>
-          <button type="button" class="load-btn secondary" @click="resetHoldings">{{ t('app.resetDefaults') }}</button>
-        </div>
-      </div>
-      <div v-if="portfolioFunds.length" class="fund-chips">
-        <button
-          v-for="f in portfolioFunds"
-          :key="f.code"
-          type="button"
-          class="fund-chip"
-          :class="{ active: fundCode === f.code }"
-          :title="f.name"
-          @click="selectFund(f.code)"
-        >
-          <span class="chip-code">{{ f.code }}</span>
-          <span class="chip-name">{{ f.name }}</span>
-          <span v-if="f.daily_pnl != null" class="chip-pnl" :class="pnlClass(f.daily_pnl)">
-            {{ t('app.chipDaily') }} {{ formatSignedMoney(f.daily_pnl) }}
-          </span>
-          <span v-if="f.holding_pnl != null" class="chip-hold" :class="pnlClass(f.holding_pnl)">
-            {{ t('app.chipHolding') }} {{ formatSignedMoney(f.holding_pnl) }}
-            <template v-if="f.holding_pnl_pct != null"> ({{ formatPct(f.holding_pnl_pct) }})</template>
-          </span>
-        </button>
-      </div>
-    </section>
+    <PortfolioPanel
+      :funds="portfolioFunds"
+      :slices="allocationSlices"
+      :summary="portfolioSummary"
+      :active-code="fundCode"
+      :show-edit-form="showEditForm"
+      :edit-rows="editRows"
+      :import-text="importText"
+      :refreshing="refreshingDaily"
+      :status-text="holdingsStatus.text"
+      :category-options="categoryOptions"
+      @open-import="openImportPanel"
+      @toggle-edit="toggleEditForm"
+      @reload="loadHoldings"
+      @export="exportHoldings"
+      @import="importAlipayData"
+      @refresh-daily="autoRefreshDaily"
+      @add-row="addEditRow"
+      @remove-row="removeEditRow"
+      @save="saveHoldings"
+      @reset="resetHoldings"
+      @select-fund="onSelectFund"
+      @update:import-text="importText = $event"
+    />
 
-    <div v-if="loading" class="loading-bar">
-      <div class="loading-spinner"></div>
-      <p>{{ t('app.analyzing') }}</p>
-      <p class="loading-hint">{{ t('app.analyzingHint') }}</p>
-    </div>
+    <AnalysisSkeleton v-if="loading && !result" />
 
     <main v-if="result && !loading" class="main">
       <section class="fund-header card">
         <div>
           <h2>{{ result.fund_name }}</h2>
           <span class="fund-code">{{ result.fund_code }}</span>
+          <span v-if="analysisFromCache" class="cache-badge">{{ t('app.fromCache') }}</span>
+          <span v-if="analysisRefreshing" class="cache-badge refreshing">{{ t('app.refreshingCache') }}</span>
         </div>
-        <div class="alpha-score" :class="alphaClass">
-          <span class="alpha-num">{{ result.alpha_score }}</span>
-          <span class="alpha-label">{{ t('app.alphaScore') }}</span>
-          <span class="alpha-level">{{ result.alpha_level }}</span>
+        <div class="fund-header-actions">
+          <button type="button" class="load-btn secondary" @click="exportAnalysis">
+            {{ t('app.exportAnalysis') }}
+          </button>
+          <div class="alpha-score" :class="alphaClass">
+            <span class="alpha-num">{{ result.alpha_score }}</span>
+            <span class="alpha-label">{{ t('app.alphaScore') }}</span>
+            <span class="alpha-level">{{ result.alpha_level }}</span>
+          </div>
         </div>
       </section>
 
-      <section v-if="positionMetrics" class="position-metrics card">
-        <div class="metric-card">
-          <span class="metric-label">{{ t('app.dailyReturn') }}</span>
-          <template v-if="positionMetrics.holding?.daily_pnl != null">
-            <span class="metric-main" :class="pnlClass(positionMetrics.holding.daily_pnl)">
-              {{ formatSignedMoney(positionMetrics.holding.daily_pnl) }}
-            </span>
-            <span class="metric-sub" :class="pnlClass(positionMetrics.daily_return_pct)">
-              {{ formatPct(positionMetrics.daily_return_pct) }}
-            </span>
-          </template>
-          <template v-else>
-            <span class="metric-main" :class="pnlClass(positionMetrics.daily_return_pct)">
-              {{ formatPct(positionMetrics.daily_return_pct) }}
-            </span>
-            <span class="metric-sub">{{ t('app.navOnlyHint') }}</span>
-          </template>
-          <span v-if="positionMetrics.nav_daily_return_pct != null && positionMetrics.holding?.has_user_data" class="metric-sub muted">
-            {{ t('app.navCompare') }} {{ formatPct(positionMetrics.nav_daily_return_pct) }}
-          </span>
-        </div>
-        <div class="metric-card">
-          <span class="metric-label">{{ t('app.relatedSectors') }}</span>
-          <div class="sector-tags">
-            <span v-for="s in positionMetrics.sectors" :key="s.key" class="sector-tag">{{ s.label }}</span>
-            <span v-if="!positionMetrics.sectors?.length" class="sector-tag muted">{{ positionMetrics.primary_sector }}</span>
-          </div>
-          <span v-if="positionMetrics.top_holdings?.length" class="metric-sub">
-            {{ t('app.topHoldings') }}: {{ positionMetrics.top_holdings.join(' / ') }}
-          </span>
-        </div>
-        <div class="metric-card">
-          <span class="metric-label">{{ t('app.holdingReturn') }}</span>
-          <template v-if="positionMetrics.holding?.has_user_data">
-            <span class="metric-main" :class="pnlClass(positionMetrics.holding.holding_pnl)">
-              {{ formatSignedMoney(positionMetrics.holding.holding_pnl) }}
-            </span>
-            <span v-if="positionMetrics.holding.holding_pnl_pct != null" class="metric-sub" :class="pnlClass(positionMetrics.holding.holding_pnl_pct)">
-              {{ formatPct(positionMetrics.holding.holding_pnl_pct) }}
-            </span>
-            <span v-if="positionMetrics.holding.market_value != null" class="metric-sub">
-              {{ t('app.marketValue') }} {{ formatMoney(positionMetrics.holding.market_value) }}
-            </span>
-          </template>
-          <template v-else>
-            <span class="metric-main muted">--</span>
-            <span class="metric-sub">{{ t('app.holdingNoData') }}</span>
-          </template>
-        </div>
-      </section>
+      <DataQualityBanner v-if="result.data_quality" :data-quality="result.data_quality" />
+
+      <PositionMetrics :metrics="positionMetrics" />
 
       <div class="grid-2">
         <section class="left-panel">
@@ -259,6 +146,14 @@
                 :level="result.gauges.trend.level"
                 :description="result.gauges.trend.description"
               />
+              <GaugeChart
+                v-if="result.gauges.news"
+                :label="result.gauges.news.label"
+                :value="result.gauges.news.value"
+                :unit="result.gauges.news.unit || ''"
+                :level="result.gauges.news.level"
+                :description="result.gauges.news.description"
+              />
             </div>
           </div>
 
@@ -279,37 +174,27 @@
 
       <ActionGuide :guide="result.action_guide" />
 
-      <section v-if="result.portfolio_overlap?.warnings?.length" class="card warnings">
-        <h4>{{ t('app.overlapWarn') }}</h4>
-        <p v-if="result.portfolio_overlap?.truncated_note" class="warn-note">
-          {{ result.portfolio_overlap.truncated_note }}
-        </p>
-        <p v-for="(w, i) in result.portfolio_overlap.warnings" :key="i" class="warn-text">{{ w }}</p>
-      </section>
+      <MacroIntelPanel
+        :fund-code="result.fund_code"
+        :initial-intel="result.macro_intel"
+        :portfolio-funds="portfolioFunds"
+      />
 
-      <section class="card stress-section">
-        <h4>{{ t('app.stressTitle') }}</h4>
-        <div class="stress-controls">
-          <select v-model="stressScenario" @change="runStress">
-            <option v-for="s in scenarios" :key="s.key" :value="s.key">{{ s.label }}</option>
-          </select>
-          <button @click="runStress" :disabled="stressLoading">{{ t('app.rerunStress') }}</button>
-        </div>
-        <div v-if="stressResult" class="stress-result">
-          <p class="stress-summary">
-            {{ t('app.stressSummary', { scenario: stressResult.scenario_label }) }}
-            <strong>{{ stressResult.portfolio_avg_loss_pct }}%</strong>
-          </p>
-          <div class="stress-table">
-            <div v-for="f in stressResult.funds" :key="f.fund_code" class="stress-row">
-              <span>{{ f.fund_name }}</span>
-              <span class="loss">{{ f.simulated_loss_pct }}%</span>
-              <span class="recovery">{{ t('app.recoveryDays', { days: f.estimated_recovery_days }) }}</span>
-            </div>
-          </div>
-          <p class="disclaimer">{{ stressResult.disclaimer }}</p>
-        </div>
-      </section>
+      <MacroAlertSettings
+        :fund-code="result.fund_code"
+        :portfolio-funds="portfolioFunds"
+      />
+
+      <OverlapPanel :overlap="result.portfolio_overlap" @export="exportOverlap" />
+
+      <StressTestSection
+        :scenarios="scenarios"
+        :scenario="stressScenario"
+        :stress-result="stressResult"
+        :loading="stressLoading"
+        @update:scenario="onStressScenarioChange"
+        @run="runStress"
+      />
     </main>
 
     <div v-else-if="!loading" class="empty-state">
@@ -319,27 +204,42 @@
       <p class="empty-hint">{{ t('app.selectFundHint') }}</p>
     </div>
 
-    <div v-if="error" class="error-toast">{{ error }}</div>
+    <ErrorToast
+      v-if="error"
+      :message="error"
+      :can-retry="!!lastFailedAction"
+      @dismiss="clearError"
+      @retry="retryLastAction"
+    />
   </div>
 </template>
 
 <script setup>
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
-import {
-  analyzeFund,
-  getPortfolioHoldings,
-  getPortfolioPresets,
-  getScenarios,
-  refreshHoldingsDaily,
-  runStressTest,
-  syncAlipayHoldings,
-} from './api'
+import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, watch } from 'vue'
+import { analyzeFund, getScenarios, runStressTest } from './api'
 import { useI18n } from './i18n'
-import { formatSyncTime, parseAlipayPaste } from './utils/alipayImport'
-import { emptyFundRow, loadHoldingsFromStorage, normalizeFund, saveHoldingsToStorage } from './utils/holdings'
-import GaugeChart from './components/GaugeChart.vue'
+import { usePortfolioHoldings } from './composables/usePortfolioHoldings'
+import {
+  buildAnalysisCacheKey,
+  getCachedAnalysis,
+  setCachedAnalysis,
+} from './utils/analysisCache'
+import { exportAnalysisJson, exportOverlapCsv } from './utils/export'
+import { getRecentFunds, pushRecentFund } from './utils/fundHistory'
 import ValuePyramid from './components/ValuePyramid.vue'
 import ActionGuide from './components/ActionGuide.vue'
+import MacroIntelPanel from './components/MacroIntelPanel.vue'
+import MacroAlertSettings from './components/MacroAlertSettings.vue'
+import DataQualityBanner from './components/DataQualityBanner.vue'
+import OverlapPanel from './components/OverlapPanel.vue'
+import BackendStatus from './components/BackendStatus.vue'
+import ErrorToast from './components/ErrorToast.vue'
+import AnalysisSkeleton from './components/AnalysisSkeleton.vue'
+import PortfolioPanel from './components/PortfolioPanel.vue'
+import PositionMetrics from './components/PositionMetrics.vue'
+import StressTestSection from './components/StressTestSection.vue'
+
+const GaugeChart = defineAsyncComponent(() => import('./components/GaugeChart.vue'))
 
 const { locale, t, setLocale } = useI18n()
 
@@ -348,227 +248,147 @@ const portfolioInput = ref('')
 const loading = ref(false)
 const stressLoading = ref(false)
 const error = ref('')
+const lastFailedAction = ref(null)
 const result = ref(null)
 const scenarios = ref([])
 const stressScenario = ref('liquidity_crush')
 const stressResult = ref(null)
+const analysisFromCache = ref(false)
+const analysisRefreshing = ref(false)
+const recentFunds = ref(getRecentFunds())
+const backendStatus = ref('checking')
 
-const portfolioFunds = ref([])
-const showEditForm = ref(false)
-const editRows = ref([])
-const importText = ref('')
-const refreshingDaily = ref(false)
-const holdingsMeta = ref({})
-let dailyRefreshTimer = null
-const AUTO_REFRESH_MS = 5 * 60 * 1000
+let analyzeFn = async () => {}
 
-const categoryOptions = computed(() => [
-  { value: 'chip', label: t('categories.chip') },
-  { value: 'tech', label: t('categories.tech') },
-  { value: 'qdii', label: t('categories.qdii') },
-  { value: 'growth', label: t('categories.growth') },
-  { value: 'theme', label: t('categories.theme') },
-  { value: 'utility', label: t('categories.utility') },
-  { value: 'commodity', label: t('categories.commodity') },
-  { value: 'gold', label: t('categories.gold') },
-  { value: 'medical', label: t('categories.medical') },
-])
+function setError(msg, action = null) {
+  error.value = msg
+  lastFailedAction.value = action
+}
+
+function clearError() {
+  error.value = ''
+  lastFailedAction.value = null
+}
+
+async function retryLastAction() {
+  const action = lastFailedAction.value
+  clearError()
+  if (action) await action()
+}
+
+const {
+  portfolioFunds,
+  allocationSlices,
+  showEditForm,
+  editRows,
+  importText,
+  refreshingDaily,
+  categoryOptions,
+  portfolioSummary,
+  holdingsStatus,
+  getPortfolioCodes,
+  autoRefreshDaily,
+  importAlipayData,
+  loadHoldings,
+  toggleEditForm,
+  openImportPanel,
+  addEditRow,
+  removeEditRow,
+  saveHoldings,
+  resetHoldings,
+  selectFund,
+  exportHoldings,
+  refreshAllocation,
+  startDailyRefreshTimer,
+  stopDailyRefreshTimer,
+} = usePortfolioHoldings({
+  fundCode,
+  result,
+  locale,
+  t,
+  setError,
+  clearError,
+  reanalyze: (force) => analyzeFn(force),
+})
+
+watch(portfolioFunds, (funds) => {
+  portfolioInput.value = funds.map((f) => f.code).join(',')
+}, { deep: true })
 
 const macroBanner = computed(() => result.value?.macro_banner || [])
 const positionMetrics = computed(() => result.value?.position_metrics || null)
 
-const portfolioSummary = computed(() => {
-  const funds = portfolioFunds.value
-  if (!funds.length) return { totalValue: 0, dailyPnl: 0, holdingPnl: 0 }
-  let totalValue = 0
-  let dailyPnl = 0
-  let holdingPnl = 0
-  for (const f of funds) {
-    if (f.market_value != null) totalValue += f.market_value
-    if (f.daily_pnl != null) dailyPnl += f.daily_pnl
-    if (f.holding_pnl != null) holdingPnl += f.holding_pnl
+function exportAnalysis() {
+  if (result.value) {
+    exportAnalysisJson(
+      result.value,
+      `analysis-${result.value.fund_code}-${new Date().toISOString().slice(0, 10)}.json`,
+    )
   }
-  return { totalValue, dailyPnl, holdingPnl }
-})
-
-const holdingsStatus = computed(() => {
-  const meta = holdingsMeta.value || {}
-  if (meta.synced_at) {
-    return { text: t('app.statusAlipay', { time: formatSyncTime(meta.synced_at, locale.value) }) }
-  }
-  if (meta.refreshed_at) {
-    return { text: t('app.statusNav', { time: formatSyncTime(meta.refreshed_at, locale.value) }) }
-  }
-  const alipayCount = portfolioFunds.value.filter((f) => f.daily_source === 'alipay').length
-  if (alipayCount) {
-    return { text: t('app.statusAlipayPartial', { count: alipayCount }) }
-  }
-  return { text: '' }
-})
-
-function formatMoney(n) {
-  if (n == null || Number.isNaN(Number(n))) return '--'
-  return Number(n).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 }
 
-function formatSignedMoney(n) {
-  if (n == null || Number.isNaN(Number(n))) return '--'
-  const v = Number(n)
-  const prefix = v > 0 ? '+' : ''
-  return prefix + formatMoney(v)
-}
-
-function formatPct(n) {
-  if (n == null || Number.isNaN(Number(n))) return '--'
-  const v = Number(n)
-  const prefix = v > 0 ? '+' : ''
-  return `${prefix}${v.toFixed(2)}%`
-}
-
-function pnlClass(n) {
-  if (n == null || Number(n) === 0) return 'neutral'
-  return Number(n) > 0 ? 'up' : 'down'
+function exportOverlap() {
+  if (result.value?.portfolio_overlap) {
+    exportOverlapCsv(
+      result.value.portfolio_overlap,
+      `overlap-${result.value.fund_code}-${new Date().toISOString().slice(0, 10)}.csv`,
+    )
+  }
 }
 
 function parsePortfolio() {
-    if (portfolioFunds.value.length) {
-    const others = portfolioFunds.value
-      .map((f) => f.code)
-      .filter((c) => c !== fundCode.value.trim())
-    return others.slice(0, 4)
+  if (portfolioFunds.value.length) {
+    return getPortfolioCodes(fundCode.value.trim())
   }
   if (!portfolioInput.value.trim()) return []
-  return portfolioInput.value.split(/[,?\s]+/).filter(Boolean)
+  return portfolioInput.value.split(/[,£¬\s]+/).filter(Boolean)
 }
 
-function applyFunds(funds, meta = {}) {
-  portfolioFunds.value = funds.map(normalizeFund).filter((f) => f.code)
-  portfolioInput.value = portfolioFunds.value.map((f) => f.code).join(',')
-  editRows.value = portfolioFunds.value.map((f) => ({ ...f }))
-  if (meta && Object.keys(meta).length) {
-    holdingsMeta.value = { ...holdingsMeta.value, ...meta }
-  }
-  saveHoldingsToStorage(portfolioFunds.value)
+function currentCacheKey(code) {
+  return buildAnalysisCacheKey(
+    code,
+    parsePortfolio(),
+    portfolioFunds.value,
+    locale.value,
+  )
 }
 
-async function autoRefreshDaily(force = false) {
-  if (!portfolioFunds.value.length || refreshingDaily.value) return
-  refreshingDaily.value = true
-  try {
-    const { data } = await refreshHoldingsDaily(portfolioFunds.value, force)
-    applyFunds(data.funds || [], {
-      refreshed_at: data.refreshed_at,
-      refreshed_count: data.refreshed_count,
-    })
-    if (result.value) await handleAnalyze()
-  } catch {
-    /* keep existing data */
-  } finally {
-    refreshingDaily.value = false
-  }
+function applyAnalysisData(data) {
+  result.value = data
+  stressResult.value = data.stress_test
+  pushRecentFund(data.fund_code, data.fund_name)
+  recentFunds.value = getRecentFunds()
 }
 
-async function importAlipayData() {
-  const imported = parseAlipayPaste(importText.value, portfolioFunds.value)
-  if (!imported.length) {
-    error.value = t('app.errImportParse')
-    return
-  }
-  refreshingDaily.value = true
-  error.value = ''
-  try {
-    const { data } = await syncAlipayHoldings(portfolioFunds.value, imported)
-    applyFunds(data.funds || [], { synced_at: data.synced_at })
-    importText.value = ''
-    showEditForm.value = true
-    if (result.value) await handleAnalyze()
-  } catch {
-    error.value = t('app.errImportFailed')
-  } finally {
-    refreshingDaily.value = false
-  }
-}
-
-async function loadHoldings() {
-  try {
-    const cached = loadHoldingsFromStorage()
-    if (cached?.length) {
-      applyFunds(cached)
-    } else {
-      try {
-        const { data } = await getPortfolioHoldings()
-        if (data.funds?.length) {
-          applyFunds(data.funds)
-        } else {
-          const { data: presets } = await getPortfolioPresets()
-          applyFunds(presets.funds || [])
-        }
-      } catch {
-        const { data } = await getPortfolioPresets()
-        applyFunds(data.funds || [])
-      }
-    }
-    await autoRefreshDaily(false)
-  } catch {
-    error.value = t('app.errAnalyzeFailed')
-  }
-}
-
-function toggleEditForm() {
-  showEditForm.value = !showEditForm.value
-  if (showEditForm.value && !editRows.value.length) {
-    editRows.value = portfolioFunds.value.map((f) => ({ ...f }))
-  }
-}
-
-function openImportPanel() {
-  showEditForm.value = true
-  if (!editRows.value.length) {
-    editRows.value = portfolioFunds.value.map((f) => ({ ...f }))
-  }
-}
-
-function addEditRow() {
-  editRows.value.push(emptyFundRow())
-}
-
-function removeEditRow(idx) {
-  editRows.value.splice(idx, 1)
-}
-
-async function saveHoldings() {
-  const funds = editRows.value.map(normalizeFund).filter((f) => f.code)
-  if (!funds.length) {
-    error.value = t('app.errNoFunds')
-    return
-  }
-  refreshingDaily.value = true
-  try {
-    const { data } = await syncAlipayHoldings(portfolioFunds.value, funds)
-    applyFunds(data.funds || [], { synced_at: data.synced_at })
-    showEditForm.value = false
-    if (result.value) await handleAnalyze()
-  } catch {
-    applyFunds(funds, { synced_at: new Date().toISOString() })
-    showEditForm.value = false
-  } finally {
-    refreshingDaily.value = false
-  }
-}
-
-async function resetHoldings() {
-  try {
-    const { data } = await getPortfolioPresets()
-    applyFunds(data.funds || [])
-    await autoRefreshDaily(true)
-  } catch {
-    error.value = t('app.errAnalyzeFailed')
-  }
-}
-
-function selectFund(code) {
+function onRecentFund(code) {
   fundCode.value = code
   handleAnalyze()
+}
+
+async function refreshAnalysisInBackground(cacheKey, code) {
+  analysisRefreshing.value = true
+  try {
+    const { data } = await analyzeFund(code, parsePortfolio(), portfolioFunds.value)
+    setCachedAnalysis(cacheKey, data)
+    if (currentCacheKey(code) === cacheKey) {
+      applyAnalysisData(data)
+      analysisFromCache.value = false
+    }
+  } catch {
+    /* silent background refresh */
+  } finally {
+    analysisRefreshing.value = false
+  }
+}
+
+function onSelectFund(code) {
+  selectFund(code)
+  handleAnalyze()
+}
+
+function onStressScenarioChange(value) {
+  stressScenario.value = value
+  runStress()
 }
 
 const alphaClass = computed(() => {
@@ -592,24 +412,39 @@ async function loadScenarios() {
   }
 }
 
-async function handleAnalyze() {
+async function handleAnalyze(force = false) {
   if (!fundCode.value.trim()) {
-    error.value = t('app.errCodeRequired')
+    setError(t('app.errCodeRequired'))
     return
   }
+  const code = fundCode.value.trim()
+  const cacheKey = currentCacheKey(code)
+
+  if (!force) {
+    const cached = getCachedAnalysis(cacheKey)
+    if (cached?.data) {
+      applyAnalysisData(cached.data)
+      analysisFromCache.value = true
+      clearError()
+      refreshAnalysisInBackground(cacheKey, code)
+      return
+    }
+  }
+
   loading.value = true
-  error.value = ''
+  analysisFromCache.value = false
+  clearError()
   try {
-    const { data } = await analyzeFund(fundCode.value.trim(), parsePortfolio(), portfolioFunds.value)
-    result.value = data
-    stressResult.value = data.stress_test
+    const { data } = await analyzeFund(code, parsePortfolio(), portfolioFunds.value)
+    applyAnalysisData(data)
+    setCachedAnalysis(cacheKey, data)
   } catch (e) {
-    error.value = e.response?.data?.detail || e.message || t('app.errAnalyzeFailed')
+    setError(e.response?.data?.detail || e.message || t('app.errAnalyzeFailed'), () => handleAnalyze())
   } finally {
     loading.value = false
   }
 }
-
+analyzeFn = handleAnalyze
 
 async function runStress() {
   if (!fundCode.value.trim()) return
@@ -619,7 +454,7 @@ async function runStress() {
     const { data } = await runStressTest(codes, stressScenario.value)
     stressResult.value = data
   } catch {
-    error.value = t('app.errStressFailed')
+    setError(t('app.errStressFailed'), () => runStress())
   } finally {
     stressLoading.value = false
   }
@@ -627,19 +462,23 @@ async function runStress() {
 
 watch(locale, async () => {
   await loadScenarios()
+  await refreshAllocation()
   if (result.value) {
-    await handleAnalyze()
+    await handleAnalyze(true)
   }
 })
 
 onMounted(async () => {
   await loadScenarios()
   await loadHoldings()
-  dailyRefreshTimer = setInterval(() => autoRefreshDaily(false), AUTO_REFRESH_MS)
+  if (fundCode.value.trim()) {
+    await handleAnalyze()
+  }
+  startDailyRefreshTimer()
 })
 
 onUnmounted(() => {
-  if (dailyRefreshTimer) clearInterval(dailyRefreshTimer)
+  stopDailyRefreshTimer()
 })
 </script>
 
@@ -652,6 +491,20 @@ onUnmounted(() => {
 
 .header {
   margin-bottom: 24px;
+}
+
+.header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.fund-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-left: auto;
 }
 
 .header-top {
@@ -759,6 +612,35 @@ onUnmounted(() => {
   cursor: not-allowed;
 }
 
+.recent-funds {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  justify-content: flex-end;
+}
+
+.recent-label {
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.recent-chip {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  color: var(--text-secondary);
+  padding: 3px 8px;
+  border-radius: 6px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.recent-chip.active {
+  border-color: var(--green);
+  color: var(--green);
+  background: var(--green-dim);
+}
+
 .macro-banner {
   display: flex;
   flex-wrap: wrap;
@@ -801,6 +683,25 @@ onUnmounted(() => {
   font-family: var(--font-mono);
   color: var(--text-secondary);
   font-size: 14px;
+  margin-right: 8px;
+}
+
+.cache-badge {
+  display: inline-block;
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--gold-dim);
+  color: var(--gold);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  margin-top: 6px;
+  margin-right: 6px;
+}
+
+.cache-badge.refreshing {
+  background: var(--bg-elevated);
+  color: var(--text-secondary);
+  border-color: var(--border);
 }
 
 .alpha-score {
@@ -860,8 +761,14 @@ onUnmounted(() => {
 
 .gauges-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(2, 1fr);
   gap: 8px;
+}
+
+@media (min-width: 1100px) {
+  .gauges-grid {
+    grid-template-columns: repeat(4, 1fr);
+  }
 }
 
 @media (max-width: 768px) {
@@ -1031,6 +938,22 @@ onUnmounted(() => {
   z-index: 100;
 }
 
+.offline-banner {
+  background: rgba(239, 68, 68, 0.12);
+  border: 1px solid rgba(239, 68, 68, 0.35);
+  border-radius: 8px;
+  padding: 10px 14px;
+  margin-bottom: 10px;
+  font-size: 13px;
+  color: var(--red);
+  line-height: 1.5;
+}
+
+.offline-banner code {
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
 .type-notice {
   background: var(--gold-dim);
   border: 1px solid rgba(245, 158, 11, 0.35);
@@ -1038,6 +961,26 @@ onUnmounted(() => {
   padding: 10px 16px;
   font-size: 13px;
   color: var(--gold);
+  margin-bottom: 12px;
+}
+
+.portfolio-charts {
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+.portfolio-charts h4 {
+  font-size: 14px;
+  margin-bottom: 8px;
+}
+
+.overlap-section {
+  margin-bottom: 20px;
+}
+
+.overlap-section h4 {
+  font-size: 14px;
   margin-bottom: 12px;
 }
 

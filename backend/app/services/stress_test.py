@@ -10,7 +10,7 @@ from app.services.fund_context import FundContext, load_fund_context
 SCENARIO_KEYS = {
     "liquidity_crush": {"label_key": "stress_liquidity", "shock": -0.18, "recovery_days": 120},
     "us_drawdown_20": {"label_key": "stress_us20", "shock": -0.20, "recovery_days": 180},
-    "chip_crash": {"label_key": "chip_crash", "shock": -0.35, "recovery_days": 365},
+    "chip_crash": {"label_key": "stress_chip", "shock": -0.35, "recovery_days": 365},
 }
 
 

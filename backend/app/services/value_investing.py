@@ -137,21 +137,21 @@ def analyze_value_layer(
             score=round(mgr_s, 1),
             status="pass" if mgr_s >= 70 else "warn" if mgr_s >= 40 else "fail",
             details=mgr_d,
-            tip=t("vp_integrity_tip", lang),
+            tip=t("value_estimated_prefix", lang) + t("vp_integrity_tip", lang),
         ),
         ValuePyramidCard(
             title=t("vp_moat", lang),
             score=round((fcf_s + moat_s) / 2, 1),
             status="pass" if (fcf_s + moat_s) / 2 >= 65 else "warn" if (fcf_s + moat_s) / 2 >= 40 else "fail",
             details={**fcf_d, **moat_d},
-            tip=t("vp_moat_tip", lang),
+            tip=t("value_estimated_prefix", lang) + t("vp_moat_tip", lang),
         ),
         ValuePyramidCard(
             title=t("vp_roe", lang),
             score=round(roe_s, 1),
             status="pass" if roe_s >= 60 else "warn" if roe_s >= 35 else "fail",
             details=roe_d,
-            tip=t("vp_roe_tip", lang),
+            tip=t("value_estimated_prefix", lang) + t("vp_roe_tip", lang),
         ),
         ValuePyramidCard(
             title=t("vp_mos", lang),
@@ -172,7 +172,7 @@ def analyze_value_layer(
             score=round(inv_s, 1),
             status="fail" if inv_d["veto"] else "warn" if inv_d["red_flags"] else "pass",
             details=inv_d,
-            tip=t("vp_invert_tip", lang),
+            tip=t("value_estimated_prefix", lang) + t("vp_invert_tip", lang),
         ),
     ]
 
